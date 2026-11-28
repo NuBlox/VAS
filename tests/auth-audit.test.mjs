@@ -139,3 +139,24 @@ test('direct deletion is denied to editor before taking a connection',async()=>{
   await assert.rejects(()=>executeAuditedMutation({db,project:createProject(),model,operation:'delete',id:'7',actor:editor}),{status:403});
   assert.equal(state.sql.length,0);
 });
+
+test('unknown and inherited role names never satisfy a runtime role check',()=>{
+  for(const role of [undefined,null,'owner','constructor','toString','__proto__']){
+    assert.throws(()=>requireRole({id:'operator',role},'viewer'),{status:403});
+  }
+});
+test('local user IDs must be strings, not coercible arrays',()=>{
+  const passwordHash=hashPassword('another-strong-password');
+  assert.throws(()=>validateUsers([{id:['operator'],role:'admin',passwordHash}]),/Invalid/);
+});
+test('a failure after the counting window cannot shorten an active lock',()=>{
+  const address='test-active-lock';
+  clearLoginFailures(address);
+  try{
+    for(let i=0;i<6;i++)recordLoginFailure(address,10000);
+    recordLoginFailure(address,71000);
+    assert.equal(isLoginAllowed(address,71001),false);
+    assert.equal(isLoginAllowed(address,309999),false);
+    assert.equal(isLoginAllowed(address,310000),true);
+  }finally{clearLoginFailures(address);}
+});
