@@ -17,7 +17,7 @@ export async function POST(event) {
     if (!user) { recordLoginFailure(address); return json({error:'Invalid credentials'}, {status:401}); }
     clearLoginFailures(address);
     invalidateSession(event.cookies.get(SESSION_COOKIE));
-    const session=createSession(user.id);
+    const session=createSession(user);
     event.cookies.set(SESSION_COOKIE,session.token,sessionCookieOptions(event,session.maxAge));
     return json({actor:{id:user.id,role:user.role}}, {headers:{'cache-control':'no-store'}});
   } catch(error) { return publicError(error); }
