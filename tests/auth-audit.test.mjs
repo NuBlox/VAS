@@ -45,12 +45,12 @@ test('user configuration is validated and malformed files fail closed',()=>{
 
 test('opaque sessions expire, can be revoked and reflect current role',()=>{
   const users=validateUsers([{id:'operator',role:'admin',passwordHash:hashPassword('yet-another-very-long-password')}]);
-  const issued=createSession('operator',1000);
+  const issued=createSession(users[0],1000);
   assert.equal(issued.token.length,43);
   assert.equal(resolveSession(issued.token,users,1001).role,'admin');
   assert.equal(resolveSession(issued.token,[{...users[0],role:'viewer'}],1001).role,'viewer');
   assert.equal(resolveSession(issued.token,users,1001+4*60*60*1000),null);
-  const second=createSession('operator');
+  const second=createSession(users[0]);
   assert.equal(resolveSession(second.token,users)?.id,'operator');
   invalidateSession(second.token);
   assert.equal(resolveSession(second.token,users),null);
@@ -159,4 +159,18 @@ test('a failure after the counting window cannot shorten an active lock',()=>{
     assert.equal(isLoginAllowed(address,309999),false);
     assert.equal(isLoginAllowed(address,310000),true);
   }finally{clearLoginFailures(address);}
+});
+
+test('credential rotation permanently revokes existing local sessions',()=>{
+  const user={id:'operator',role:'admin',passwordHash:hashPassword('original-long-password')};
+  const changed={...user,passwordHash:hashPassword('replacement-long-password')};
+  const first=createSession(user);
+  const second=createSession(user);
+  assert.equal(resolveSession(first.token,[changed]),null);
+  assert.equal(resolveSession(second.token,[changed]),null);
+  assert.equal(resolveSession(first.token,[user]),null);
+  const fresh=createSession(changed);
+  assert.equal(resolveSession(fresh.token,[changed])?.id,user.id);
+  assert.equal(resolveSession(fresh.token,[{...changed,role:'constructor'}]),null);
+  assert.throws(()=>createSession('operator'),/Invalid/);
 });
