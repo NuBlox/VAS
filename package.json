@@ -20,7 +20,8 @@
     "test:master-detail:mysql": "node --test tests/master-detail.mysql.mjs",
     "views:generate": "node scripts/generate-view-fixture.mjs",
     "query:generate": "node scripts/generate-query-builder-fixture.mjs",
-    "test:query:mysql": "node --test tests/data-view-bindings.mysql.test.mjs"
+    "test:query:mysql": "node --test tests/data-view-bindings.mysql.test.mjs",
+    "schema:plan": "node scripts/plan-schema-migration.mjs"
   },
   "devDependencies": {
     "@sveltejs/adapter-auto": "^9.0.0",

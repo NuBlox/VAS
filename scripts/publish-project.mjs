@@ -3,6 +3,7 @@ import { resolve, dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { validateProject, migrateProject } from '../src/lib/studio/model.js';
 import { exportMySQL } from '../src/lib/studio/compiler.js';
+import { requireSchemaCompatibility } from '../src/lib/studio/schema-plan.js';
 import { projectRevision } from '../src/lib/studio/revision.js';
 import { releaseId } from '../src/lib/server/runtime/publication.js';
 import { validatePublication } from '../src/lib/server/runtime/publication.js';
@@ -31,8 +32,9 @@ try {
   const manifest=manifestText?JSON.parse(manifestText):null;
   if (manifest && !current) throw Error('Publication manifest exists without an active project');
   if (manifest) validatePublication(current,manifest);
-  const schemaChanged=Boolean(current && JSON.stringify(current.models)!==JSON.stringify(project.models));
-  if(schemaChanged&&!args.includes('--allow-schema-change'))throw Error('Data model changed: review the generated DDL and supply --allow-schema-change after planning a database migration. No SQL was executed.');
+  const schemaPlan=current?requireSchemaCompatibility(current,project,{dryRun:args.includes('--dry-run')}):null;
+  const schemaChanged=Boolean(schemaPlan?.changed);
+  if(schemaChanged)console.log(`Review-only schema plan ${schemaPlan.planId}: ${schemaPlan.changes.length} additive operations; ${schemaPlan.blocked.length} blockers. No DDL was run.`);
   const id=releaseId(project);
   const revision=projectRevision(project);
   const unchanged=manifest?.releaseId===id;
@@ -49,5 +51,5 @@ try {
     await atomicWrite(join(runtime,'publication.json'),JSON.stringify({version:1,projectId:project.id,releaseId:id,editorRevision:revision,previousReleaseId:manifest?.releaseId??null,publishedAt:new Date().toISOString()},null,2)+'\n');
   }
   console.log(`${args.includes('--dry-run')?'Validated':unchanged?'Already published':'Published'} ${project.name}; release ${id}, editor revision ${revision}.`);
-  console.log(`Data model change: ${schemaChanged?'YES - requires reviewed migration':'no'}. No SQL was executed. Restart SvelteKit after publishing.`);
+  console.log(`Data model change: ${schemaChanged?'YES - publication blocked until migrated and verified':'no'}. No SQL was executed. Restart SvelteKit after publishing.`);
 } catch(error){console.error(`Publish failed: ${error.message}`);process.exitCode=1;}
