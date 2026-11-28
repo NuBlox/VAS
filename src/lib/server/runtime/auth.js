@@ -81,11 +81,12 @@ export function recordLoginFailure(address, now = Date.now()) {
   LOGIN_ATTEMPTS.set(address, state);
 }
 export function clearLoginFailures(address) { LOGIN_ATTEMPTS.delete(address); }
-export function createSession(userId, now = Date.now()) {
+export function createSession(user, now = Date.now()) {
+  const [validated] = validateUsers([user]);
   prune(now);
   if (SESSIONS.size >= MAX_SESSIONS) SESSIONS.delete(SESSIONS.keys().next().value);
   const token = randomBytes(32).toString('base64url');
-  SESSIONS.set(digest(token), {userId, expiresAt: now + SESSION_MS});
+  SESSIONS.set(digest(token), {userId: validated.id, credentialDigest: digest(validated.passwordHash), expiresAt: now + SESSION_MS});
   return { token, maxAge: SESSION_MS / 1000 };
 }
 export function invalidateSession(token) { if (typeof token === 'string') SESSIONS.delete(digest(token)); }
@@ -95,7 +96,7 @@ export function resolveSession(token, users, now = Date.now()) {
   if (!stored) return null;
   if (stored.expiresAt <= now) { invalidateSession(token); return null; }
   const user = users.find(item => item.id === stored.userId);
-  if (!user) { invalidateSession(token); return null; }
+  if (!user || typeof user.passwordHash !== 'string' || digest(user.passwordHash) !== stored.credentialDigest || !Object.hasOwn(ROLE_ORDER, user.role)) { invalidateSession(token); return null; }
   return {id:user.id, role:user.role};
 }
 export function currentActor(event, users = readLocalUsers()) {
