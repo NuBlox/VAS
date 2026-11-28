@@ -40,7 +40,7 @@ export function validateUsers(users) {
   return users.map(user => {
     if (!user || typeof user !== 'object' || Array.isArray(user) ||
         Object.keys(user).some(key => !['id', 'role', 'passwordHash'].includes(key)) ||
-        !usernamePattern.test(user.id) || !Object.hasOwn(ROLE_ORDER, user.role) ||
+        typeof user.id !== 'string' || !usernamePattern.test(user.id) || !Object.hasOwn(ROLE_ORDER, user.role) ||
         typeof user.passwordHash !== 'string' || !/^scrypt\$16384\$8\$1\$[A-Za-z0-9_-]{32}\$[A-Za-z0-9_-]{86}$/.test(user.passwordHash) ||
         seen.has(user.id)) throw new Error('Invalid local user entry');
     seen.add(user.id);
@@ -53,7 +53,7 @@ export function readLocalUsers(filePath = resolve(process.cwd(), '.vas/users.loc
 }
 export function requireRole(actor, minimum) {
   if (!actor) throw new RecordError('Sign in to use the local MySQL runtime', 401);
-  if (!Object.hasOwn(ROLE_ORDER, minimum) || ROLE_ORDER[actor.role] < ROLE_ORDER[minimum]) throw new RecordError('Insufficient runtime permissions', 403);
+  if (!Object.hasOwn(ROLE_ORDER, minimum) || !Object.hasOwn(ROLE_ORDER, actor.role) || ROLE_ORDER[actor.role] < ROLE_ORDER[minimum]) throw new RecordError('Insufficient runtime permissions', 403);
   return actor;
 }
 export function canExecuteWorkflow(actor, workflow) {
@@ -73,6 +73,7 @@ export function isLoginAllowed(address, now = Date.now()) {
 export function recordLoginFailure(address, now = Date.now()) {
   prune(now);
   const current = LOGIN_ATTEMPTS.get(address);
+  if (current && current.lockUntil > now) return;
   const state = !current || current.windowEnd <= now ? { count: 0, windowEnd: now + LOGIN_WINDOW, lockUntil: 0 } : current;
   state.count += 1;
   if (state.count >= LOGIN_LIMIT) state.lockUntil = now + LOGIN_LOCK;
@@ -107,5 +108,6 @@ export function authenticateCredentials(users, id, password) {
   // Compute an expensive fallback hash for non-existing IDs to avoid a trivial timing oracle.
   const fallback = 'scrypt$16384$8$1$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA$' + 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
   const user = users?.find(item => item.id === id);
-  return verifyPassword(password, user?.passwordHash ?? fallback) ? user : null;
+  const verified = verifyPassword(password, user?.passwordHash ?? fallback);
+  return verified && user ? user : null;
 }
