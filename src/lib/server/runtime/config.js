@@ -36,13 +36,7 @@ export function requireRuntime(event,env,mutation=false,role='viewer'){
   requireRole(currentActor(event),role);
   return publishedProject;
 }
-export async function readPayload(request){
-  if(!request.headers.get('content-type')?.toLowerCase().startsWith('application/json'))throw error(415,'Expected application/json');
-  if(Number(request.headers.get('content-length')||0)>65536)throw error(413,'JSON payload exceeds 64 KiB');
-  let payload;try{payload=await request.text();}catch{throw error(400,'Unable to read request');}
-  if(payload.length>65536)throw error(413,'JSON payload exceeds 64 KiB');
-  try{return JSON.parse(payload);}catch{throw error(400,'Invalid JSON');}
-}
+export { readPayload } from './request-payload.js';
 export function publicError(err) {
   if(err?.status&&Number.isInteger(err.status)&&err.status>=400&&err.status<=599)return json({error:err.message},{status:err.status});
   if(err?.code==='ER_DUP_ENTRY')return json({error:'A unique value already exists'},{status:409});
