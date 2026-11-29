@@ -14,6 +14,7 @@ const LOGIN_WINDOW = 60_000;
 const LOGIN_LOCK = 5 * 60_000;
 const MAX_SESSIONS = 128;
 const MAX_ATTEMPT_KEYS = 1024;
+function isRole(value) { return typeof value === 'string' && Object.hasOwn(ROLE_ORDER, value); }
 const usernamePattern = /^[a-z][a-z0-9_-]{2,63}$/;
 
 function bytes(value) { return Buffer.from(value, 'base64url'); }
@@ -40,7 +41,7 @@ export function validateUsers(users) {
   return users.map(user => {
     if (!user || typeof user !== 'object' || Array.isArray(user) ||
         Object.keys(user).some(key => !['id', 'role', 'passwordHash'].includes(key)) ||
-        typeof user.id !== 'string' || !usernamePattern.test(user.id) || !Object.hasOwn(ROLE_ORDER, user.role) ||
+        typeof user.id !== 'string' || !usernamePattern.test(user.id) || !isRole(user.role) ||
         typeof user.passwordHash !== 'string' || !/^scrypt\$16384\$8\$1\$[A-Za-z0-9_-]{32}\$[A-Za-z0-9_-]{86}$/.test(user.passwordHash) ||
         seen.has(user.id)) throw new Error('Invalid local user entry');
     seen.add(user.id);
@@ -53,7 +54,7 @@ export function readLocalUsers(filePath = resolve(process.cwd(), '.vas/users.loc
 }
 export function requireRole(actor, minimum) {
   if (!actor) throw new RecordError('Sign in to use the local MySQL runtime', 401);
-  if (!Object.hasOwn(ROLE_ORDER, minimum) || !Object.hasOwn(ROLE_ORDER, actor.role) || ROLE_ORDER[actor.role] < ROLE_ORDER[minimum]) throw new RecordError('Insufficient runtime permissions', 403);
+  if (!isRole(minimum) || !isRole(actor.role) || ROLE_ORDER[actor.role] < ROLE_ORDER[minimum]) throw new RecordError('Insufficient runtime permissions', 403);
   return actor;
 }
 export function canExecuteWorkflow(actor, workflow) {
@@ -96,7 +97,7 @@ export function resolveSession(token, users, now = Date.now()) {
   if (!stored) return null;
   if (stored.expiresAt <= now) { invalidateSession(token); return null; }
   const user = users.find(item => item.id === stored.userId);
-  if (!user || typeof user.passwordHash !== 'string' || digest(user.passwordHash) !== stored.credentialDigest || !Object.hasOwn(ROLE_ORDER, user.role)) { invalidateSession(token); return null; }
+  if (!user || typeof user.passwordHash !== 'string' || digest(user.passwordHash) !== stored.credentialDigest || !isRole(user.role)) { invalidateSession(token); return null; }
   return {id:user.id, role:user.role};
 }
 export function currentActor(event, users = readLocalUsers()) {
