@@ -174,3 +174,16 @@ test('credential rotation permanently revokes existing local sessions',()=>{
   assert.equal(resolveSession(fresh.token,[{...changed,role:'constructor'}]),null);
   assert.throws(()=>createSession('operator'),/Invalid/);
 });
+
+
+test('role checks reject coercible non-string roles at every authentication boundary',()=>{
+  const user={id:'operator',role:'admin',passwordHash:hashPassword('strict-role-test-password')};
+  for(const role of [['admin'], {toString:()=> 'admin'}, Object.create(null)]){
+    assert.throws(()=>validateUsers([{...user,role}]),/Invalid/);
+    assert.throws(()=>requireRole({...user,role},'viewer'),{status:403});
+    assert.throws(()=>requireRole(user,role),{status:403});
+    const session=createSession(user);
+    assert.equal(resolveSession(session.token,[{...user,role}]),null);
+    assert.equal(resolveSession(session.token,[user]),null);
+  }
+});
